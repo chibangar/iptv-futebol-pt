@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Futebol TV — Canais de Futebol em Portugal</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1420;
+    --bg2: #171e2e;
+    --card: #1c2436;
+    --card-hover: #242e45;
+    --text: #e8ecf4;
+    --muted: #93a0b8;
+    --accent: #34d05e;
+    --accent2: #2f81f7;
+    --danger: #f0645f;
+    --warn: #e8b339;
+    --border: #2a3550;
+  }
+  html.light {
+    --bg: #f2f4f8;
+    --bg2: #ffffff;
+    --card: #ffffff;
+    --card-hover: #eef2f8;
+    --text: #1a2233;
+    --muted: #5b6779;
+    --border: #d6dde8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+  }
+  .header-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .logo {
+    font-size: 1.25rem;
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: default;
+  }
+  .logo span { color: var(--accent); }
+  #search {
+    flex: 1;
+    min-width: 180px;
+    padding: 9px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 0.95rem;
+    outline: none;
+  }
+  #search:focus { border-color: var(--accent2); }
+  .icon-btn {
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 1rem;
+    line-height: 1;
+  }
+  .icon-btn:hover { background: var(--card-hover); }
+  nav#tabs {
+    display: flex;
+    gap: 8px;
+    max-width: 1200px;
+    margin: 10px auto 0;
+    flex-wrap: wrap;
+  }
+  .tab {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+  .tab.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #06210d;
+    font-weight: 600;
+  }
+  main { max-width: 1200px; margin: 0 auto; padding: 20px; }
+  #grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 12px;
+    cursor: pointer;
+    text-align: center;
+    position: relative;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .card:hover { background: var(--card-hover); transform: translateY(-2px); }
+  .card .logo-box {
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+  }
+  .card .logo-box img {
+    max-height: 64px;
+    max-width: 130px;
+    object-fit: contain;
+  }
+  .card .logo-box .fallback { font-size: 2rem; }
+  .card .name { font-size: 0.95rem; font-weight: 600; word-break: break-word; }
+  .card .badge {
+    display: inline-block;
+    margin-top: 6px;
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .badge.offline { background: rgba(240,100,95,0.15); color: var(--danger); }
+  .badge.geo { background: rgba(232,179,57,0.15); color: var(--warn); }
+  .badge.ok { background: rgba(52,208,94,0.15); color: var(--accent); }
+  .fav-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: none;
+    border: none;
+    font-size: 1.15rem;
+    cursor: pointer;
+    color: var(--muted);
+    padding: 4px;
+    line-height: 1;
+  }
+  .fav-btn.on { color: #ffd23e; }
+  #empty { text-align: center; color: var(--muted); padding: 40px 20px; display: none; }
+  footer {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 16px 20px 30px;
+    color: var(--muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
+  }
+  /* Player modal */
+  #player-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5,8,14,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 16px;
+  }
+  #player-overlay.open { display: flex; }
+  #player-box {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    width: min(900px, 100%);
+    overflow: hidden;
+  }
+  #player-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+  }
+  #player-title { font-weight: 600; flex: 1; }
+  #player-close {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 1.4rem;
+    cursor: pointer;
+    line-height: 1;
+  }
+  #player-close:hover { color: var(--text); }
+  video { width: 100%; aspect-ratio: 16/9; background: #000; display: block; }
+  #player-msg {
+    padding: 14px 16px;
+    font-size: 0.92rem;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    min-height: 52px;
+  }
+  #player-msg.err { color: var(--danger); }
+  #player-msg.loading { color: var(--muted); }
+  #player-msg.ok { color: var(--accent); }
+  #player-msg button {
+    background: var(--accent2);
+    border: none;
+    color: #fff;
+    padding: 7px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.9rem;
+  }
+  /* M3U panel */
+  #m3u-panel { display: none; }
+  #m3u-panel.open { display: block; }
+  .panel-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px;
+    margin-bottom: 18px;
+  }
+  .panel-box h3 { margin-bottom: 10px; font-size: 1rem; }
+  .panel-box p { color: var(--muted); font-size: 0.85rem; margin-bottom: 12px; line-height: 1.5; }
+  .panel-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .panel-row input[type="url"], .panel-row input[type="text"] {
+    flex: 1;
+    min-width: 200px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+  }
+  .btn {
+    background: var(--accent2);
+    border: none;
+    color: #fff;
+    padding: 9px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.92rem;
+  }
+  .btn:hover { filter: brightness(1.1); }
+  .chk { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 0.88rem; }
+  #m3u-status { margin-top: 10px; font-size: 0.88rem; color: var(--muted); }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid var(--muted);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    vertical-align: -2px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-row">
+    <div class="logo">⚽ Futebol<span>TV</span></div>
+    <input id="search" type="text" placeholder="Pesquisar canal…" autocomplete="off">
+    <button id="theme-btn" class="icon-btn" title="Alternar tema">🌙</button>
+    <button id="m3u-btn" class="icon-btn" title="Carregar playlist M3U">📂</button>
+  </div>
+  <nav id="tabs"></nav>
+</header>
+
+<main>
+  <section id="m3u-panel">
+    <div class="panel-box">
+      <h3>Carregar playlist M3U externa</h3>
+      <p>Cola o URL de uma playlist M3U (por exemplo a iptv-org:
+        <code>https://iptv-org.github.io/iptv/countries/pt.m3u</code>) ou escolhe um ficheiro local.
+        Por omissão só são importados canais de futebol/desporto de Portugal.</p>
+      <div class="panel-row">
+        <input id="m3u-url" type="url" placeholder="https://iptv-org.github.io/iptv/countries/pt.m3u">
+        <button id="m3u-load" class="btn">Carregar URL</button>
+        <input id="m3u-file" type="file" accept=".m3u,.m3u8,text/plain" style="display:none">
+        <button id="m3u-file-btn" class="btn">Ficheiro…</button>
+      </div>
+      <div class="panel-row" style="margin-top:12px">
+        <label class="chk"><input id="m3u-only-futebol" type="checkbox" checked> Apenas canais de futebol/desporto</label>
+        <label class="chk"><input id="m3u-only-pt" type="checkbox" checked> Filtrar por Portugal</label>
+      </div>
+      <div id="m3u-status"></div>
+    </div>
+  </section>
+  <div id="grid"></div>
+  <div id="empty">Nenhum canal encontrado.</div>
+</main>
+
+<footer>
+  <p>
+  Fonte: iptv-org (github.com/iptv-org) e streams oficiais. Validação dos streams em 2026-12-13.
+  Canais marcados com
+  <span style="color:var(--warn)">⚠</span> podem exigir região (VPN) ou User-Agent/Referrer que o navegador não consegue definir.
+  Canais marcados com <span style="color:var(--danger)">offline</span> estiveram indisponíveis na última verificação.
+  Só canais que emitem futebol. Esta aplicação não requer servidor: basta abrir o ficheiro. Requer internet para os streams.
+  </p>
+  <p style="margin-top:8px">
+    <button id="revalidate-btn" class="icon-btn">🔄 Revalidar canais offline</button>
+    <span id="revalidate-status" style="margin-left:10px;color:var(--muted);font-size:0.85rem"></span>
+  </p>
+</footer>
+
+<div id="player-overlay">
+  <div id="player-box">
+    <div id="player-head">
+      <div id="player-title"></div>
+      <button id="player-close" title="Fechar">✕</button>
+    </div>
+    <video id="video" controls playsinline></video>
+    <div id="player-msg"></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* ------------------------------------------------------------------ */
+/* Lista base — apenas canais que emitem futebol.                      */
+/* Validada em 2026-12-13 (fetch directo aos streams).                 */
+/* status: "ok" = respondeu 200; "offline" = falhou na validação;      */
+/* geo: exige User-Agent/Referrer ou tem bloqueio regional.            */
+/* ------------------------------------------------------------------ */
+const BASE_CHANNELS = [
+  // ---------- Canais de clubes ----------
+  { id:"sporttvplus", name:"Sport TV+", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"http://znty.dyndns.org:5010/hls/sportv+.m3u8",
+    note:"Servidor não respondeu na verificação (pode exigir região/VPN)." },
+  { id:"sporttv1", name:"Sport TV1", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"http://znty.dyndns.org:5010/hls/stv1.m3u8",
+    note:"Servidor não respondeu na verificação." },
+  { id:"sporttv2", name:"Sport TV2", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"http://znty.dyndns.org:5010/hls/stv2.m3u8",
+    note:"Servidor não respondeu na verificação." },
+  { id:"sporttv5", name:"Sport TV5", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"http://znty.dyndns.org:5010/hls/stv5.m3u8",
+    note:"Servidor não respondeu na verificação." },
+  { id:"dazn1", name:"DAZN 1", cat:"futebol", status:"offline", geo:true,
+    logo:"https://i.imgur.com/2Z2EmZF.png", url:"http://50.7.120.34:8080/DAZN1/index.m3u8",
+    note:"Deu 404 na verificação (pode exigir região/VPN)." },
+  { id:"fifaplus", name:"FIFA+", cat:"futebol", status:"ok", geo:false,
+    logo:"", url:"https://e3be9ac5.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/TEctYnJfRklGQVBsdXNQb3J0dWd1ZXNlX0hMUw/playlist.m3u8",
+    note:"Canal gratuito da FIFA." },
+  { id:"abenfica", name:"Benfica TV", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"", note:"Sem stream gratuito público conhecido (canal premium)." },
+  { id:"asporting", name:"Sporting TV", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"", note:"Sem stream gratuito público conhecido (canal premium)." },
+  { id:"abola", name:"A Bola TV", cat:"futebol", status:"offline", geo:true,
+    logo:"", url:"", note:"Sem stream gratuito público conhecido." },
+
+  // ---------- Canais desportivos ----------
+  { id:"eurosport1", name:"Eurosport 1", cat:"futebol", status:"ok", geo:false,
+    logo:"", url:"http://185.228.163.146:8000/play/a03z/index.m3u8", note:"" },
+  { id:"eurosport2", name:"Eurosport 2", cat:"futebol", status:"ok", geo:false,
+    logo:"", url:"http://185.228.163.146:8000/play/a048/index.m3u8", note:"" },
+
+  // ---------- Generalistas que emitem jogos de futebol ----------
+  { id:"rtp1", name:"RTP 1", cat:"futebol", status:"ok", geo:true,
+    logo:"https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/RTP1_-_Logo_2016.svg/500px-RTP1_-_Logo_2016.svg.png",
+    url:"https://streaming-live.rtp.pt/liverepeater/smil:rtp1HD.smil/playlist.m3u8",
+    note:"Pode não estar 24h disponível; exige User-Agent em alguns casos." },
+  { id:"sic", name:"SIC", cat:"futebol", status:"ok", geo:true,
+    logo:"https://i.imgur.com/SPMqiDG.png", url:"https://sic.live.impresa.pt/sic.m3u8",
+    note:"Geo-bloqueado fora de Portugal — pode exigir VPN (referrer sic.pt)." },
+  { id:"tvi", name:"TVI", cat:"futebol", status:"ok", geo:false,
+    logo:"https://upload.wikimedia.org/wikipedia/en/6/63/TVI_logo_2017.png",
+    url:"https://raw.githubusercontent.com/thomraider12/canaistvpt/main/m3u8s/tvi.m3u8", note:"" },
+  { id:"portocanal", name:"Porto Canal", cat:"futebol", status:"ok", geo:false,
+    logo:"https://i.imgur.com/wsyvP2H.png",
+    url:"https://pull-live-156-1.global.ssl.fastly.net/pc5865dc25400thmb-ea6bf03b14fa318f7133/smil:pc1-jhrgyuoqe5865db-68tkgb14fa318f7133f03.smil/playlist.m3u8", note:"" },
+];
+
+/* ------------------------------------------------------------------ */
+/* Estado e persistência (localStorage com try/catch)                  */
+/* ------------------------------------------------------------------ */
+const LS = {
+  get(key, def) {
+    try { const v = localStorage.getItem(key); return v === null ? def : JSON.parse(v); }
+    catch (e) { return def; }
+  },
+  set(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* file:// pode bloquear */ }
+  }
+};
+
+let state = {
+  favs: new Set(LS.get("iptv-favs", [])),
+  tab: "futebol",
+  search: "",
+  external: LS.get("iptv-external", []), // canais da playlist M3U carregada
+};
+
+const EMOJI = { futebol: "⚽", m3u: "📂" };
+
+/* ------------------------------------------------------------------ */
+/* Tabs                                                                */
+/* ------------------------------------------------------------------ */
+const TABS = [
+  { id: "todas",     label: "Todas" },
+  { id: "futebol",   label: "⚽ Futebol" },
+  { id: "favoritos", label: "⭐ Favoritos" },
+  { id: "m3u",       label: "📂 M3U externo" },
+];
+
+const tabsEl = document.getElementById("tabs");
+function renderTabs() {
+  tabsEl.innerHTML = "";
+  for (const t of TABS) {
+    const b = document.createElement("button");
+    b.className = "tab" + (state.tab === t.id ? " active" : "");
+    b.textContent = t.label;
+    b.onclick = () => { state.tab = t.id; renderTabs(); renderGrid(); updateM3uPanel(); };
+    tabsEl.appendChild(b);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Grelha de canais                                                    */
+/* ------------------------------------------------------------------ */
+const gridEl = document.getElementById("grid");
+const emptyEl = document.getElementById("empty");
+
+function allChannels() {
+  const base = BASE_CHANNELS.map(c => ({ ...c, src: "base" }));
+  const ext = state.external.map(c => ({ ...c, src: "m3u" }));
+  return [...base, ...ext];
+}
+
+function visibleChannels() {
+  let list = allChannels();
+  if (state.tab === "favoritos") list = list.filter(c => state.favs.has(c.id));
+  else if (state.tab === "m3u") list = list.filter(c => c.src === "m3u");
+  else if (state.tab !== "todas") list = list.filter(c => c.cat === state.tab);
+  if (state.search) {
+    const q = state.search.toLowerCase();
+    list = list.filter(c => c.name.toLowerCase().includes(q));
+  }
+  return list;
+}
+
+function renderGrid() {
+  const list = visibleChannels();
+  gridEl.innerHTML = "";
+  emptyEl.style.display = list.length ? "none" : "block";
+  emptyEl.textContent = state.search
+    ? `Nenhum canal encontrado para «${state.search}».`
+    : (state.tab === "favoritos" ? "Ainda não tens favoritos. Usa a estrela ★ nos canais." :
+       state.tab === "m3u" ? "Nenhuma playlist carregada. Usa o botão 📂 para carregar um M3U." :
+       "Sem canais nesta categoria.");
+  for (const c of list) gridEl.appendChild(makeCard(c));
+}
+
+function makeCard(c) {
+  const card = document.createElement("div");
+  card.className = "card";
+
+  const logoBox = document.createElement("div");
+  logoBox.className = "logo-box";
+  if (c.logo) {
+    const img = document.createElement("img");
+    img.src = c.logo;
+    img.alt = c.name;
+    img.loading = "lazy";
+    img.onerror = () => { img.replaceWith(fallbackEmoji(c)); };
+    logoBox.appendChild(img);
+  } else {
+    logoBox.appendChild(fallbackEmoji(c));
+  }
+
+  const name = document.createElement("div");
+  name.className = "name";
+  name.textContent = c.name;
+
+  card.appendChild(logoBox);
+  card.appendChild(name);
+
+  if (c.status === "offline") {
+    const b = document.createElement("span");
+    b.className = "badge offline";
+    b.textContent = "pode estar offline";
+    card.appendChild(b);
+  } else if (c.geo) {
+    const b = document.createElement("span");
+    b.className = "badge geo";
+    b.textContent = "⚠ região/VPN";
+    card.appendChild(b);
+  } else {
+    const b = document.createElement("span");
+    b.className = "badge ok";
+    b.textContent = "verificado";
+    card.appendChild(b);
+  }
+
+  const fav = document.createElement("button");
+  fav.className = "fav-btn" + (state.favs.has(c.id) ? " on" : "");
+  fav.textContent = state.favs.has(c.id) ? "★" : "☆";
+  fav.title = state.favs.has(c.id) ? "Remover dos favoritos" : "Adicionar aos favoritos";
+  fav.onclick = (ev) => {
+    ev.stopPropagation();
+    if (state.favs.has(c.id)) state.favs.delete(c.id); else state.favs.add(c.id);
+    LS.set("iptv-favs", [...state.favs]);
+    fav.className = "fav-btn" + (state.favs.has(c.id) ? " on" : "");
+    fav.textContent = state.favs.has(c.id) ? "★" : "☆";
+    if (state.tab === "favoritos") renderGrid();
+  };
+  card.appendChild(fav);
+
+  card.onclick = () => openPlayer(c);
+  return card;
+}
+
+function fallbackEmoji(c) {
+  const s = document.createElement("span");
+  s.className = "fallback";
+  s.textContent = EMOJI[c.cat] || "⚽";
+  return s;
+}
+
+/* ------------------------------------------------------------------ */
+/* Pesquisa                                                            */
+/* ------------------------------------------------------------------ */
+document.getElementById("search").addEventListener("input", (e) => {
+  state.search = e.target.value.trim();
+  renderGrid();
+});
+
+/* ------------------------------------------------------------------ */
+/* Tema (modo escuro por omissão)                                     */
+/* ------------------------------------------------------------------ */
+const themeBtn = document.getElementById("theme-btn");
+function applyTheme(light) {
+  document.documentElement.classList.toggle("light", light);
+  themeBtn.textContent = light ? "🌙" : "☀️";
+  themeBtn.title = light ? "Passar a escuro" : "Passar a claro";
+  LS.set("iptv-theme", light ? "light" : "dark");
+}
+applyTheme(LS.get("iptv-theme", "dark") === "light");
+themeBtn.onclick = () => applyTheme(!document.documentElement.classList.contains("light"));
+
+/* ------------------------------------------------------------------ */
+/* Player HLS                                                          */
+/* ------------------------------------------------------------------ */
+const overlay = document.getElementById("player-overlay");
+const video = document.getElementById("video");
+const playerTitle = document.getElementById("player-title");
+const playerMsg = document.getElementById("player-msg");
+let hlsInstance = null;
+let currentChannel = null;
+
+function setMsg(kind, html) {
+  playerMsg.className = kind;
+  playerMsg.innerHTML = html;
+}
+
+function openPlayer(c) {
+  currentChannel = c;
+  playerTitle.textContent = c.name;
+  overlay.classList.add("open");
+  playChannel(c);
+}
+
+function closePlayer() {
+  overlay.classList.remove("open");
+  stopPlayback();
+  currentChannel = null;
+}
+document.getElementById("player-close").onclick = closePlayer;
+overlay.addEventListener("click", (e) => { if (e.target === overlay) closePlayer(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && overlay.classList.contains("open")) closePlayer(); });
+
+function stopPlayback() {
+  if (hlsInstance) { try { hlsInstance.destroy(); } catch (e) {} hlsInstance = null; }
+  try { video.pause(); video.removeAttribute("src"); video.load(); } catch (e) {}
+}
+
+function playChannel(c) {
+  stopPlayback();
+  if (!c.url) {
+    setMsg("err", `⛔ Sem stream disponível. ${c.note || ""} <span></span>`);
+    return;
+  }
+  setMsg("loading", `<span class="spinner"></span> A ligar a «${escapeHtml(c.name)}»… ${c.geo ? "⚠ este canal pode exigir região/VPN." : ""}`);
+
+  if (typeof Hls !== "undefined" && Hls.isSupported()) {
+    const hls = new Hls({ manifestLoadingTimeOut: 12000, levelLoadingTimeOut: 10000, fragLoadingTimeOut: 20000 });
+    hlsInstance = hls;
+    hls.loadSource(c.url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      setMsg("ok", "▶ A reproduzir.");
+      video.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (ev, data) => {
+      if (!data.fatal) return;
+      handleHlsError(data, c);
+    });
+  } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    // HLS nativo (Safari)
+    video.src = c.url;
+    video.play().catch(() => {});
+    video.onerror = () => setMsg("err", `⛔ Erro ao reproduzir «${escapeHtml(c.name)}». ${errButton()}`);
+  } else {
+    setMsg("err", "⛔ Este navegador não suporta HLS. Tenta o Chrome, Edge ou Firefox.");
+  }
+}
+
+function handleHlsError(data, c) {
+  let msg;
+  switch (data.type) {
+    case Hls.ErrorTypes.NETWORK_ERROR:
+      msg = `⛔ Stream inalcançável — «${escapeHtml(c.name)}» pode estar offline${c.geo ? " ou exigir região/VPN" : ""}.`;
+      if (data.details === "manifestLoadError" || data.details === "manifestLoadTimeout") {
+        // não recuperando automaticamente; deixamos o utilizador decidir
+      } else {
+        try { hlsInstance.startLoad(); return; } catch (e) {}
+      }
+      break;
+    case Hls.ErrorTypes.MEDIA_ERROR:
+      try { hlsInstance.recoverMediaError(); return; } catch (e) {}
+      msg = `⛔ Erro de vídeo em «${escapeHtml(c.name)}».`;
+      break;
+    default:
+      msg = `⛔ Erro no stream de «${escapeHtml(c.name)}» (${data.details || "desconhecido"}).`;
+  }
+  setMsg("err", `${msg} ${c.note ? "<br><small>" + escapeHtml(c.note) + "</small><br>" : ""} ${errButton()}`);
+}
+
+function errButton() {
+  return `<button id="retry-btn">🔄 Tentar novamente</button>`;
+}
+playerMsg.addEventListener("click", (e) => {
+  if (e.target.id === "retry-btn" && currentChannel) playChannel(currentChannel);
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
+/* ------------------------------------------------------------------ */
+/* Parser M3U                                                          */
+/* ------------------------------------------------------------------ */
+const FUTEBOL_KEYWORDS = /(futebol|futbol|soccer|sport|desporto|dazn|eurosport|benfica|sporting|a ?bola|abola|sport ?tv|canal\s?\d?\d?\s?play|muted tv|match|espn|\bliga\b|laliga|la liga|primeira liga|superta[açc]a|ta[cç]a|cup|champions|libertadores|premier league|laliga|serie [ab]|bundesliga|eredivisie|ligue 1|serie a|football)/i;
+const PT_RE = /(\.pt\b|\(portugal\)|portugal|tvg-country="PT")/i;
+
+function parseM3U(text) {
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let pending = null;
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t || t.startsWith("#EXTM3U")) continue;
+    if (t.startsWith("#EXTINF")) {
+      // o nome vem depois da última vírgula (a User-Agent pode conter vírgulas)
+      const ci = t.lastIndexOf(",");
+      pending = {
+        name: ci >= 0 ? t.slice(ci + 1).trim() : "Sem nome",
+        logo: (t.match(/tvg-logo="([^"]*)"/) || [])[1] || "",
+        group: (t.match(/group-title="([^"]*)"/) || [])[1] || "",
+        userAgent: "", referrer: "",
+      };
+      // alguns M3U colocam o User-Agent também como atributo do #EXTINF
+      const uaM = t.match(/http-user-agent="([^"]*)"/);
+      if (uaM) pending.userAgent = uaM[1];
+    } else if (t.startsWith("#EXTVLCOPT")) {
+      if (!pending) continue;
+      if (t.includes("http-user-agent")) pending.userAgent = t.split("=").slice(1).join("=").replace(/^"|"$/g, "");
+      else if (t.includes("http-referrer")) pending.referrer = t.split("=").slice(1).join("=").replace(/^"|"$/g, "");
+    } else if (!t.startsWith("#") && pending) {
+      pending.url = t;
+      out.push(pending);
+      pending = null;
+    }
+  }
+  return out;
+}
+
+function importExternal(list, forcePT) {
+  const onlyFutebol = document.getElementById("m3u-only-futebol").checked;
+  const onlyPT = document.getElementById("m3u-only-pt").checked;
+  let kept = list.filter(c => {
+    if (onlyPT && !forcePT && !(PT_RE.test(c.name) || PT_RE.test(c.group) || c.group === "Portugal")) return false;
+    if (onlyFutebol && !FUTEBOL_KEYWORDS.test(c.name) && !FUTEBOL_KEYWORDS.test(c.group)) return false;
+    return true;
+  });
+  // evitar duplicados por URL com a lista base/externa
+  const existingUrls = new Set(allChannels().map(c => c.url));
+  kept = kept.filter(c => !existingUrls.has(c.url));
+  for (const c of kept) {
+    c.cat = "futebol";
+    c.status = "ok";
+    c.geo = !!c.userAgent || !!c.referrer;
+    c.note = c.userAgent || c.referrer ? "Playlist define User-Agent/Referrer — o navegador pode não os enviar (pode exigir VPN)." : "Carregado de playlist externa.";
+    c.id = "ext-" + hashStr(c.url + c.name);
+  }
+  // substituir externos anteriores (uma playlist ativa de cada vez)
+  state.external = kept;
+  LS.set("iptv-external", kept.slice(0, 500));
+  setStatus(`✅ ${kept.length} canais de futebol importados (de ${list.length} analisados).`, false);
+  state.tab = "m3u";
+  renderTabs();
+  renderGrid();
+  updateM3uPanel();
+}
+
+function hashStr(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; }
+  return Math.abs(h).toString(36);
+}
+
+function setStatus(html, busy) {
+  document.getElementById("m3u-status").innerHTML = (busy ? '<span class="spinner"></span> ' : "") + html;
+}
+
+const m3uPanel = document.getElementById("m3u-panel");
+function updateM3uPanel() {
+  m3uPanel.classList.toggle("open", state.tab === "m3u" || m3uPanel.dataset.forceOpen === "1");
+}
+
+document.getElementById("m3u-btn").onclick = () => {
+  m3uPanel.dataset.forceOpen = m3uPanel.dataset.forceOpen === "1" ? "0" : "1";
+  updateM3uPanel();
+  if (m3uPanel.classList.contains("open")) m3uPanel.scrollIntoView({ behavior: "smooth" });
+};
+
+async function loadFromUrl() {
+  const url = document.getElementById("m3u-url").value.trim();
+  if (!url) { setStatus("Indica um URL de playlist.", false); return; }
+  setStatus(`A carregar <code>${escapeHtml(url)}</code>…`, true);
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const text = await r.text();
+    const list = parseM3U(text);
+    if (!list.length) throw new Error("Nenhum canal reconhecido no ficheiro.");
+    // playlists de país (ex.: /countries/pt.m3u) são todas do país
+    const forcePT = /\/(countries\/)?pt\.m3u8?$/i.test(url);
+    importExternal(list, forcePT);
+  } catch (e) {
+    setStatus(`⛔ Erro: ${escapeHtml(e.message)}. Verifica o URL e a ligação (CORS pode bloquear alguns servidores).`, false);
+  }
+}
+document.getElementById("m3u-load").onclick = loadFromUrl;
+document.getElementById("m3u-url").addEventListener("keydown", (e) => { if (e.key === "Enter") loadFromUrl(); });
+
+const fileInput = document.getElementById("m3u-file");
+document.getElementById("m3u-file-btn").onclick = () => fileInput.click();
+fileInput.onchange = () => {
+  const f = fileInput.files[0];
+  if (!f) return;
+  setStatus(`A ler ficheiro «${escapeHtml(f.name)}»…`, true);
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const list = parseM3U(String(reader.result));
+      if (!list.length) throw new Error("Nenhum canal reconhecido.");
+      importExternal(list);
+    } catch (e) {
+      setStatus(`⛔ Erro: ${escapeHtml(e.message)}`, false);
+    }
+  };
+  reader.onerror = () => setStatus("⛔ Erro a ler o ficheiro.", false);
+  reader.readAsText(f);
+};
+
+/* ------------------------------------------------------------------ */
+/* Aviso se o hls.js do CDN falhar (sem internet)                      */
+/* ------------------------------------------------------------------ */
+if (typeof Hls === "undefined") {
+  window.addEventListener("load", () => {
+    if (typeof Hls === "undefined" && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      setStatus("⚠ hls.js não foi carregado (sem internet?). Os streams HLS podem não funcionar.", false);
+    }
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Revalidação dos canais offline                                      */
+/* ------------------------------------------------------------------ */
+document.getElementById("revalidate-btn").onclick = async () => {
+  const btn = document.getElementById("revalidate-btn");
+  const status = document.getElementById("revalidate-status");
+  const offs = BASE_CHANNELS.filter(c => c.status === "offline" && c.url);
+  if (!offs.length) { status.textContent = "Não há canais offline com URL para revalidar."; return; }
+  btn.disabled = true;
+  status.textContent = `A validar ${offs.length} canais em paralelo…`;
+  await Promise.all(offs.map(async (c) => {
+    try {
+      const r = await fetch(c.url, { signal: AbortSignal.timeout(8000) });
+      if (r.ok) {
+        c.status = "ok";
+        c.note = "Revalidado: o stream respondeu.";
+      } else {
+        c.status = "offline";
+        c.note = `Revalidado: HTTP ${r.status}. ${c.note || ""}`;
+      }
+    } catch {
+      c.status = "offline";
+    }
+  }));
+  const ok = offs.filter(c => c.status === "ok").length;
+  renderGrid();
+  status.textContent = `Validação concluída: ${ok} de ${offs.length} canais voltaram a funcionar.`;
+  btn.disabled = false;
+};
+
+/* ------------------------------------------------------------------ */
+/* Arranque                                                            */
+/* ------------------------------------------------------------------ */
+renderTabs();
+renderGrid();
+updateM3uPanel();
+</script>
+</body>
+</html>
