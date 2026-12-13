@@ -145,6 +145,7 @@
   .badge.offline { background: rgba(240,100,95,0.15); color: var(--danger); }
   .badge.geo { background: rgba(232,179,57,0.15); color: var(--warn); }
   .badge.ok { background: rgba(52,208,94,0.15); color: var(--accent); }
+  .badge.live { background: rgba(47,129,247,0.18); color: #7db4ff; }
   .fav-btn {
     position: absolute;
     top: 8px;
@@ -277,6 +278,7 @@
   <div class="header-row">
     <div class="logo">⚽ Futebol<span>TV</span></div>
     <input id="search" type="text" placeholder="Pesquisar canal…" autocomplete="off">
+    <span id="upd-status" style="color:var(--muted);font-size:0.8rem;white-space:nowrap"></span>
     <button id="theme-btn" class="icon-btn" title="Alternar tema">🌙</button>
     <button id="m3u-btn" class="icon-btn" title="Carregar playlist M3U">📂</button>
   </div>
@@ -378,9 +380,12 @@ const BASE_CHANNELS = [
   { id:"rtp1", name:"RTP 1", cat:"futebol", status:"ok", geo:true,
     logo:"https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/RTP1_-_Logo_2016.svg/500px-RTP1_-_Logo_2016.svg.png",
     url:"https://streaming-live.rtp.pt/liverepeater/smil:rtp1HD.smil/playlist.m3u8",
+    userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     note:"Pode não estar 24h disponível; exige User-Agent em alguns casos." },
   { id:"sic", name:"SIC", cat:"futebol", status:"ok", geo:true,
     logo:"https://i.imgur.com/SPMqiDG.png", url:"https://sic.live.impresa.pt/sic.m3u8",
+    referrer:"https://sic.pt/",
+    userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     note:"Geo-bloqueado fora de Portugal — pode exigir VPN (referrer sic.pt)." },
   { id:"tvi", name:"TVI", cat:"futebol", status:"ok", geo:false,
     logo:"https://upload.wikimedia.org/wikipedia/en/6/63/TVI_logo_2017.png",
@@ -408,6 +413,7 @@ let state = {
   tab: "futebol",
   search: "",
   external: LS.get("iptv-external", []), // canais da playlist M3U carregada
+  live: [], // canais da playlist iptv-org ao vivo (auto-actualização)
 };
 
 const EMOJI = { futebol: "⚽", m3u: "📂" };
@@ -442,8 +448,9 @@ const emptyEl = document.getElementById("empty");
 
 function allChannels() {
   const base = BASE_CHANNELS.map(c => ({ ...c, src: "base" }));
+  const live = state.live.map(c => ({ ...c, src: "live" }));
   const ext = state.external.map(c => ({ ...c, src: "m3u" }));
-  return [...base, ...ext];
+  return [...base, ...live, ...ext];
 }
 
 function visibleChannels() {
@@ -494,10 +501,16 @@ function makeCard(c) {
   card.appendChild(logoBox);
   card.appendChild(name);
 
+  if (c.src === "live") {
+    const lv = document.createElement("span");
+    lv.className = "badge live";
+    lv.textContent = "iptv-org ao vivo";
+    card.appendChild(lv);
+  }
   if (c.status === "offline") {
     const b = document.createElement("span");
     b.className = "badge offline";
-    b.textContent = "pode estar offline";
+    b.textContent = "offline";
     card.appendChild(b);
   } else if (c.geo) {
     const b = document.createElement("span");
@@ -507,7 +520,7 @@ function makeCard(c) {
   } else {
     const b = document.createElement("span");
     b.className = "badge ok";
-    b.textContent = "verificado";
+    b.textContent = "▶ toca";
     card.appendChild(b);
   }
 
@@ -602,7 +615,14 @@ function playChannel(c) {
   setMsg("loading", `<span class="spinner"></span> A ligar a «${escapeHtml(c.name)}»… ${c.geo ? "⚠ este canal pode exigir região/VPN." : ""}`);
 
   if (typeof Hls !== "undefined" && Hls.isSupported()) {
-    const hls = new Hls({ manifestLoadingTimeOut: 12000, levelLoadingTimeOut: 10000, fragLoadingTimeOut: 20000 });
+    const hls = new Hls({
+      manifestLoadingTimeOut: 12000, levelLoadingTimeOut: 10000, fragLoadingTimeOut: 20000,
+      xhrSetup: (xhr) => {
+        // alguns streams exigem Referer/User-Agent (ex.: SIC com referrer sic.pt)
+        if (c.referrer) { try { xhr.setRequestHeader("Referer", c.referrer); } catch (e) {} }
+        if (c.userAgent) { try { xhr.setRequestHeader("User-Agent", c.userAgent); } catch (e) {} }
+      },
+    });
     hlsInstance = hls;
     hls.loadSource(c.url);
     hls.attachMedia(video);
@@ -795,32 +815,112 @@ if (typeof Hls === "undefined") {
 }
 
 /* ------------------------------------------------------------------ */
-/* Revalidação dos canais offline                                      */
+/* Auto-actualização: playlist iptv-org ao vivo (só canais de futebol) */
 /* ------------------------------------------------------------------ */
+const LIVE_URL = "https://iptv-org.github.io/iptv/countries/pt.m3u";
+const LIVE_FUTEBOL_RE = /(sport|futebol|football|soccer|dazn|eurosport|benfica|sporting|bola)/i;
+
+function normName(s) {
+  return String(s)
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, " ")      // remove (720p), (Portugal)…
+    .replace(/\[[^\]]*\]/g, " ")     // remove [Not 24/7], [Geo-blocked]…
+    .replace(/\s+(portugal|portuguese|pt)\s*$/i, "") // sufixo de país
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isLiveFutebol(c) {
+  return c.group === "Sports" || LIVE_FUTEBOL_RE.test(c.name) || LIVE_FUTEBOL_RE.test(c.group);
+}
+
+async function autoUpdate() {
+  const el = document.getElementById("upd-status");
+  try {
+    const r = await fetch(LIVE_URL, { signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const list = parseM3U(await r.text()).filter(isLiveFutebol);
+    // dedup por nome normalizado face à lista base (base primeiro)
+    const baseNames = new Set(BASE_CHANNELS.map(c => normName(c.name)));
+    const seen = new Set();
+    const live = [];
+    for (const c of list) {
+      const n = normName(c.name);
+      if (baseNames.has(n) || seen.has(n)) continue;
+      seen.add(n);
+      live.push({
+        id: "live-" + hashStr(c.url || c.name),
+        name: c.name.replace(/\s*\[[^\]]*\]\s*$/, "").trim(),
+        cat: "futebol",
+        status: "ok",
+        geo: !!(c.userAgent || c.referrer),
+        logo: c.logo || "",
+        url: c.url,
+        referrer: c.referrer || "",
+        userAgent: c.userAgent || "",
+        note: "Canal iptv-org ao vivo." + (c.userAgent || c.referrer ? " Playlist define User-Agent/Referrer — pode exigir região/VPN." : ""),
+      });
+    }
+    state.live = live;
+    const h = new Date().toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+    el.textContent = `Lista actualizada: ${h}`;
+  } catch {
+    el.textContent = "Sem rede — lista base";
+  }
+  renderGrid();
+  revalidateAll();
+}
+
+/* ------------------------------------------------------------------ */
+/* Revalidação (automática ao carregar + botão manual)                 */
+/* ------------------------------------------------------------------ */
+async function probe(url) {
+  // 1) fetch CORS: se responder com 2xx, está bem
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    return { reachable: r.ok, status: r.status };
+  } catch {
+    // 2) CORS bloqueou ou falhou: prova de alcance sem CORS
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(6000), mode: "no-cors" });
+      return { reachable: true, status: 0, corsBlocked: true };
+    } catch {
+      return { reachable: false, status: 0 };
+    }
+  }
+}
+
+async function revalidateAll() {
+  const copies = allChannels().filter(c => c.url);
+  if (!copies.length) return;
+  // mutar os objectos originais (base/live/external), não as cópias
+  const originals = new Map();
+  for (const c of [...BASE_CHANNELS, ...state.live, ...state.external]) originals.set(c.id, c);
+  await Promise.all(copies.map(async (copy) => {
+    const c = originals.get(copy.id) || copy;
+    const res = await probe(copy.url);
+    if (res.reachable) {
+      c.status = "ok";
+      if (res.corsBlocked) c.geo = true;
+    } else {
+      c.status = "offline";
+      if (res.status) c.note = `Revalidado: HTTP ${res.status}.`;
+      else c.note = "Revalidado: sem resposta (offline ou CORS).";
+    }
+  }));
+  renderGrid();
+}
+
 document.getElementById("revalidate-btn").onclick = async () => {
   const btn = document.getElementById("revalidate-btn");
   const status = document.getElementById("revalidate-status");
-  const offs = BASE_CHANNELS.filter(c => c.status === "offline" && c.url);
-  if (!offs.length) { status.textContent = "Não há canais offline com URL para revalidar."; return; }
   btn.disabled = true;
-  status.textContent = `A validar ${offs.length} canais em paralelo…`;
-  await Promise.all(offs.map(async (c) => {
-    try {
-      const r = await fetch(c.url, { signal: AbortSignal.timeout(8000) });
-      if (r.ok) {
-        c.status = "ok";
-        c.note = "Revalidado: o stream respondeu.";
-      } else {
-        c.status = "offline";
-        c.note = `Revalidado: HTTP ${r.status}. ${c.note || ""}`;
-      }
-    } catch {
-      c.status = "offline";
-    }
-  }));
-  const ok = offs.filter(c => c.status === "ok").length;
-  renderGrid();
-  status.textContent = `Validação concluída: ${ok} de ${offs.length} canais voltaram a funcionar.`;
+  status.textContent = "A revalidar todos os canais…";
+  const before = allChannels().filter(c => c.url).map(c => c.status);
+  await revalidateAll();
+  const after = allChannels().filter(c => c.url).map(c => c.status);
+  const changed = after.filter((s, i) => s !== before[i]).length;
+  status.textContent = `Revalidação concluída: ${changed} alterações de estado.`;
   btn.disabled = false;
 };
 
@@ -830,6 +930,7 @@ document.getElementById("revalidate-btn").onclick = async () => {
 renderTabs();
 renderGrid();
 updateM3uPanel();
+autoUpdate();
 </script>
 </body>
 </html>
