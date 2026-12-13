@@ -376,6 +376,23 @@ const BASE_CHANNELS = [
   { id:"eurosport2", name:"Eurosport 2", cat:"futebol", status:"ok", geo:false,
     logo:"", url:"http://185.228.163.146:8000/play/a048/index.m3u8", note:"" },
 
+  // ---------- Generalistas que emitem jogos de futebol ----------
+  { id:"rtp1", name:"RTP 1", cat:"futebol", status:"ok", geo:true,
+    logo:"https://upload.wikimedia.org/wikipedia/commons/thumb/e/ec/RTP1_-_Logo_2016.svg/500px-RTP1_-_Logo_2016.svg.png",
+    url:"https://streaming-live.rtp.pt/liverepeater/smil:rtp1HD.smil/playlist.m3u8",
+    userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+    note:"Pode não estar 24h disponível; exige User-Agent em alguns casos." },
+  { id:"sic", name:"SIC", cat:"futebol", status:"ok", geo:true,
+    logo:"https://i.imgur.com/SPMqiDG.png", url:"https://sic.live.impresa.pt/sic.m3u8",
+    referrer:"https://sic.pt/",
+    userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+    note:"Geo-bloqueado fora de Portugal — pode exigir VPN (referrer sic.pt)." },
+  { id:"tvi", name:"TVI", cat:"futebol", status:"ok", geo:false,
+    logo:"https://upload.wikimedia.org/wikipedia/en/6/63/TVI_logo_2017.png",
+    url:"https://raw.githubusercontent.com/thomraider12/canaistvpt/main/m3u8s/tvi.m3u8", note:"" },
+  { id:"portocanal", name:"Porto Canal", cat:"futebol", status:"ok", geo:false,
+    logo:"https://i.imgur.com/wsyvP2H.png",
+    url:"https://pull-live-156-1.global.ssl.fastly.net/pc5865dc25400thmb-ea6bf03b14fa318f7133/smil:pc1-jhrgyuoqe5865db-68tkgb14fa318f7133f03.smil/playlist.m3u8", note:"" },
 ];
 
 /* ------------------------------------------------------------------ */
